@@ -1,0 +1,19 @@
+[package]
+name = "obsidian-cli"
+edition.workspace = true
+version.workspace = true
+
+[[bin]]
+name = "obsidian-music-tui"
+path = "src/main.rs"
+
+[dependencies]
+obsidian-core.workspace = true
+obsidian-audio.workspace = true
+obsidian-tui.workspace = true
+tokio.workspace = true
+clap.workspace = true
+anyhow.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

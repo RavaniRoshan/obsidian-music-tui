@@ -1,0 +1,13 @@
+[package]
+name = "obsidian-tui"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+obsidian-core.workspace = true
+obsidian-audio.workspace = true
+ratatui.workspace = true
+crossterm.workspace = true
+tokio.workspace = true
+futures-util.workspace = true
+anyhow.workspace = true

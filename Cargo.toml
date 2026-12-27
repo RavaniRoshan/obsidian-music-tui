@@ -1,0 +1,21 @@
+[workspace]
+resolver = "2"
+members = ["crates/obsidian-core", "crates/obsidian-audio", "crates/obsidian-tui", "crates/obsidian-cli"]
+
+[workspace.package]
+edition = "2021"
+version = "0.1.0"
+
+[workspace.dependencies]
+anyhow = "1"
+clap = { version = "4", features = ["derive"] }
+crossterm = { version = "0.28", features = ["event-stream"] }
+futures-util = "0.3"
+obsidian-audio = { path = "crates/obsidian-audio" }
+obsidian-core = { path = "crates/obsidian-core" }
+obsidian-tui = { path = "crates/obsidian-tui" }
+ratatui = "0.29"
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "net", "io-util", "time", "sync", "signal"] }

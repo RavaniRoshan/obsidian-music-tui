@@ -138,12 +138,19 @@ pub fn parse_event_line(line: &str) -> Option<AudioEvent> {
 }
 
 pub async fn spawn_mpv(options: MpvOptions) -> Result<MpvHandle, AudioError> {
-    let binary = options.binary.clone();
     let socket = std::env::temp_dir().join(format!(
         "obsidian-music-mpv-{}-{}.sock",
         std::process::id(),
         SOCKET_COUNTER.fetch_add(1, Ordering::SeqCst)
     ));
+    spawn_mpv_with_socket_path(options, socket).await
+}
+
+pub async fn spawn_mpv_with_socket_path(
+    options: MpvOptions,
+    socket: std::path::PathBuf,
+) -> Result<MpvHandle, AudioError> {
+    let binary = options.binary.clone();
 
     let mut cmd = Command::new(&binary);
     cmd.arg("--idle")
@@ -206,7 +213,6 @@ pub async fn spawn_mpv(options: MpvOptions) -> Result<MpvHandle, AudioError> {
     tokio::spawn(async move {
         let mut reader = tokio::io::BufReader::new(reader);
         let mut line_buf = String::new();
-        let mut quit_requested = false;
         let mut req_counter: u64 = 0;
         loop {
             tokio::select! {
@@ -235,7 +241,6 @@ pub async fn spawn_mpv(options: MpvOptions) -> Result<MpvHandle, AudioError> {
                         MpvCommand::SeekBy(s) => json!({"command": ["seek", s, "relative"]}),
                         MpvCommand::SetVolume(v) => json!({"command": ["set_property", "volume", clamp_volume(v)]}),
                         MpvCommand::Quit => {
-                            quit_requested = true;
                             json!({"command": ["quit"]})
                         }
                     };
@@ -250,9 +255,8 @@ pub async fn spawn_mpv(options: MpvOptions) -> Result<MpvHandle, AudioError> {
                 }
             }
         }
-        if quit_requested {
-            let _ = std::fs::remove_file(&sock_clone);
-        }
+        // Always clean up the socket file, whether we exited normally or abnormally.
+        let _ = std::fs::remove_file(&sock_clone);
     });
 
     Ok(MpvHandle {

@@ -118,7 +118,7 @@ fn render_now_playing_bar(frame: &mut Frame, area: ratatui::layout::Rect, app: &
         Some(track) => format!("{} {}", icon, track.title),
         None => "No track playing".to_string(),
     };
-    let duration = app.duration.unwrap_or(app.position);
+    let duration = app.duration.unwrap_or(Duration::ZERO);
     let bar = progress_bar(app.position, duration, 20);
     let position_text = match app.duration {
         Some(_) => format_duration(app.position),

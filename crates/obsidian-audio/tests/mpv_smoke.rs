@@ -179,3 +179,50 @@ async fn quit_emits_exited_event() {
     .unwrap_or(false);
     assert!(exited);
 }
+
+#[tokio::test]
+async fn socket_file_removed_on_abnormal_mpv_exit() {
+    // When mpv exits without being sent the quit command (crash / external kill),
+    // the socket file must be cleaned up so /tmp does not accumulate stale sockets.
+    if !mpv_available() {
+        eprintln!("skipping: mpv not installed");
+        return;
+    }
+    use obsidian_audio::spawn_mpv_with_socket_path;
+    let dir = tempfile::tempdir().unwrap();
+    let socket_path = dir.path().join("test-mpv.sock");
+    let mut handle = spawn_mpv_with_socket_path(
+        MpvOptions {
+            audio_output: Some("null".into()),
+            ..Default::default()
+        },
+        socket_path.clone(),
+    )
+    .await
+    .unwrap();
+
+    // Kill mpv externally without sending MpvCommand::Quit
+    // Drive it to exit by loading a non-audio file so it emits Exited on its own.
+    let txt = dir.path().join("not-audio.txt");
+    std::fs::write(&txt, b"x").unwrap();
+    handle.load(&txt);
+
+    // Wait for Exited event
+    let _ = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            match handle.events.recv().await {
+                Some(AudioEvent::Exited) => break,
+                Some(_) => continue,
+                None => break,
+            }
+        }
+    })
+    .await;
+
+    // Give the actor a moment to clean up
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert!(
+        !socket_path.exists(),
+        "socket file should be removed after abnormal mpv exit"
+    );
+}

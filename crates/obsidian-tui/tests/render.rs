@@ -75,3 +75,22 @@ fn small_terminal_shows_message() {
     let screen = render_to_string(&app, 40, 10);
     assert!(screen.contains("Terminal too small"));
 }
+
+#[test]
+fn progress_dot_at_left_before_duration_arrives() {
+    // Position event arrives before Duration: dot must stay at the leftmost position (filled=0),
+    // not jump to the far right because unwrap_or(position) would give fraction=1.
+    let track = Track::from_local_path(Path::new("/music/song.mp3"));
+    let mut app = App::new(Some(track));
+    app.position = Duration::from_secs(5);
+    app.duration = None;
+    // The bar should show time display as "--:--" and dot at left (filled=0)
+    let screen = render_to_string(&app, 120, 30);
+    // "--:--" pair for missing duration
+    assert!(screen.contains("--:--"));
+    // Dot must be the first character of the progress bar (filled=0 → ●━━...━)
+    assert!(
+        screen.contains("●━"),
+        "dot should be at leftmost position when duration unknown"
+    );
+}

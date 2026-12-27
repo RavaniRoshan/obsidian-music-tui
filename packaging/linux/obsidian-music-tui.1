@@ -1,0 +1,149 @@
+.TH OBSIDIAN-MUSIC-TUI 1 "2026-12-27" "obsidian-music-tui 1.0.0" "User Commands"
+.SH NAME
+obsidian-music-tui \- keyboard-driven terminal music player powered by mpv
+.SH SYNOPSIS
+.B obsidian-music-tui
+[\fIPATH\fR] [\fB\-\-mpv-path\fR \fIPATH\fR] [\fB\-\-audio-device\fR \fIDEVICE\fR] [\fB\-\-no-single-instance\fR]
+.br
+.B obsidian-music-tui
+\fIsearch\fR|\fIplay\fR|\fIimport\fR|\fIscan\fR|\fIexport\fR|\fIsources\fR|\fIlyrics\fR|\fImonochrome-login\fR [\fIARGS\fR]
+.SH DESCRIPTION
+.B obsidian-music-tui
+is a keyboard-driven terminal music player for Linux and WSL.
+It plays local audio files and remote streams through mpv using mpv's JSON IPC
+over a Unix socket, and provides a local SQLite library, YouTube Music search
+and streaming via yt-dlp, ranked lossless sources (Addon / OpenSubsonic /
+Jellyfin, Monochrome / Native Lossless, JioSaavn, YouTube), synced lyrics
+from 16 providers, downloads with ffmpeg tagging, playlists, Liked Songs,
+History, Android/Windows-compatible JSON backup v1 import/export, a 15-band EQ
+and DSP chain, MPRIS, desktop notifications and single-instance support.
+.SH OPTIONS
+.TP
+.BR \-\-mpv\-path " " \fIPATH\fR
+Path to the mpv binary (default: mpv on PATH, or the mpv_path setting).
+.TP
+.BR \-\-audio\-device " " \fIDEVICE\fR
+Audio output device passed to mpv as \-\-audio-device=DEVICE.
+.TP
+.B \-\-no\-single\-instance
+Disable the single-instance Unix socket lock.
+.SH COMMANDS
+.TP
+.B play \fIPATH\fR
+Open the TUI and play a local audio file.
+.TP
+.B search \fIQUERY\fR [\-\-limit N]
+Search YouTube Music (via yt-dlp) and print results.
+.TP
+.B import \fIINPUT\fR
+Import a YouTube/Spotify link, local folder, audio file or backup JSON.
+.TP
+.B scan
+Scan configured local music folders.
+.TP
+.B export [\fIFILE\fR]
+Export the Android/Windows-compatible backup JSON.
+.TP
+.B sources
+List configured sources and run their health checks.
+.TP
+.B lyrics \fITITLE\fR [\-\-artist \fIARTIST\fR]
+Fetch lyrics headlessly and print them.
+.TP
+.B monochrome\-login \fITOKEN\fR
+Verify a Monochrome session token and store it in settings.
+.SH KEYBINDINGS
+.TP
+.B Space
+Play / pause.
+.TP
+.B Left / Right, Shift+Left / Shift+Right
+Seek -/+ 5 seconds, -/+ 30 seconds.
+.TP
+.B Up / Down
+Volume +/- 5%.
+.TP
+.B n / p
+Next / previous track.
+.TP
+.B l
+Like / unlike current track.
+.TP
+.B f
+Toggle full Now Playing screen.
+.TP
+.B y
+Toggle Lyrics screen.
+.TP
+.B r / s
+Cycle repeat / toggle shuffle.
+.TP
+.B j / k, Enter
+Move selection / play or open selected item.
+.TP
+.B a / A / P
+Add to queue / add to playlist / play next.
+.TP
+.B d / D
+Download selected track / download playlist.
+.TP
+.B x / J / K
+Remove / move selected queue or playlist item.
+.TP
+.B w
+Toggle Downloads progress modal.
+.TP
+.B /
+Search YouTube Music.
+.TP
+.B i
+Import URL, folder, audio file or backup JSON.
+.TP
+.B S / E
+Scan local folders / export backup JSON.
+.TP
+.B Tab / Shift+Tab, 1-9
+Navigate screens (Home, Search, Library, Queue, Now Playing, Lyrics, Equalizer, Sources, Settings).
+.TP
+.B z / Z
+Sleep timer duration cycle / sleep at end of track.
+.TP
+.B ?
+Help overlay.
+.TP
+.B q
+Quit.
+.SH FILES
+.TP
+.I ~/.config/obsidian-music-tui/settings.json
+Settings JSON (mode 0600). Override with OBSIDIAN_CONFIG_DIR.
+.TP
+.I ~/.local/share/obsidian-music-tui/obsidian.db
+SQLite database (Android Room v15 schema, version 1). Override with OBSIDIAN_DATA_DIR.
+.TP
+.I ~/.cache/obsidian-music-tui/
+Cache and extracted artwork. Override with OBSIDIAN_CACHE_DIR.
+.TP
+.I ~/Music/Obsidian/
+Default downloads directory. Override with download_directory or OBSIDIAN_DOWNLOADS_DIR.
+.SH ENVIRONMENT
+.TP
+.B OBSIDIAN_CONFIG_DIR, OBSIDIAN_DATA_DIR, OBSIDIAN_CACHE_DIR, OBSIDIAN_DOWNLOADS_DIR
+Override XDG application directories.
+.TP
+.B PAXSENIX_API_KEY
+Optional key for the PaxSenix lyric providers.
+.TP
+.B OBSIDIAN_FFMPEG_PATH
+Absolute path to ffmpeg for download tagging/probing.
+.TP
+.B OBSIDIAN_YTDLP_PATH
+Path to yt-dlp used by the YouTube captions lyric provider.
+.TP
+.B PULSE_SERVER
+PulseAudio/PipeWire server (for WSL: unix:/mnt/wslg/PulseServer).
+.SH EXIT STATUS
+0 on success; 1 on runtime or audio errors; 2 when a supplied audio file does not exist.
+.SH SEE ALSO
+The project documentation at https://github.com/RavaniRoshan/obsidian-music-tui
+(LICENSE, NOTICE.md, docs/LIMITATIONS.md, docs/FEATURE_PARITY.md).

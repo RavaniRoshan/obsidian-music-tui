@@ -31,7 +31,11 @@ pub enum AudioEvent {
     Duration(Duration),
     Paused(bool),
     Buffering(u8),
-    EndOfFile { error: Option<String> },
+    EndOfFile {
+        error: Option<String>,
+    },
+    /// mpv stopped the current file because a new one was loaded (not a natural EOF).
+    Stopped,
     Exited,
 }
 
@@ -48,8 +52,15 @@ pub enum AudioError {
 enum MpvCommand {
     Load(std::path::PathBuf),
     TogglePause,
+    SetPause(bool),
     SeekBy(f64),
+    SeekAbsolute(f64),
+    PlayIndex(i64),
     SetVolume(u8),
+    SetSpeed(f64),
+    SetAudioFilters(Option<String>),
+    SetHttpHeaders(Vec<String>),
+    Stop,
     Quit,
 }
 
@@ -66,11 +77,38 @@ impl MpvHandle {
     pub fn toggle_pause(&self) {
         let _ = self.commands.send(MpvCommand::TogglePause);
     }
+    pub fn set_pause(&self, paused: bool) {
+        let _ = self.commands.send(MpvCommand::SetPause(paused));
+    }
     pub fn seek_by(&self, seconds: f64) {
         let _ = self.commands.send(MpvCommand::SeekBy(seconds));
     }
+    pub fn seek_absolute(&self, seconds: f64) {
+        let _ = self.commands.send(MpvCommand::SeekAbsolute(seconds));
+    }
+    /// Restarts the queue entry at `index` (works after the previous file reached EOF/idle).
+    pub fn play_index(&self, index: i64) {
+        let _ = self.commands.send(MpvCommand::PlayIndex(index));
+    }
     pub fn set_volume(&self, percent: u8) {
         let _ = self.commands.send(MpvCommand::SetVolume(percent));
+    }
+    pub fn set_speed(&self, speed: f64) {
+        let _ = self.commands.send(MpvCommand::SetSpeed(speed));
+    }
+    pub fn set_audio_filters(&self, filters: Option<String>) {
+        let _ = self.commands.send(MpvCommand::SetAudioFilters(filters));
+    }
+    pub fn set_http_headers(&self, headers: &std::collections::HashMap<String, String>) {
+        let fields: Vec<String> = headers
+            .iter()
+            .filter(|(k, v)| !k.trim().is_empty() && !v.trim().is_empty())
+            .map(|(k, v)| format!("{k}: {v}"))
+            .collect();
+        let _ = self.commands.send(MpvCommand::SetHttpHeaders(fields));
+    }
+    pub fn stop(&self) {
+        let _ = self.commands.send(MpvCommand::Stop);
     }
     pub fn quit(&self) {
         let _ = self.commands.send(MpvCommand::Quit);
@@ -127,8 +165,10 @@ pub fn parse_event_line(line: &str) -> Option<AudioEvent> {
                     .map(|s| s.to_string())
                     .unwrap_or_else(|| "playback error".to_string());
                 Some(AudioEvent::EndOfFile { error: Some(err) })
-            } else if reason == "eof" || reason == "stop" {
+            } else if reason == "eof" {
                 Some(AudioEvent::EndOfFile { error: None })
+            } else if reason == "stop" {
+                Some(AudioEvent::Stopped)
             } else {
                 None
             }
@@ -137,18 +177,37 @@ pub fn parse_event_line(line: &str) -> Option<AudioEvent> {
     }
 }
 
-pub async fn spawn_mpv(options: MpvOptions) -> Result<MpvHandle, AudioError> {
-    let socket = std::env::temp_dir().join(format!(
+fn unique_socket_path() -> std::path::PathBuf {
+    std::env::temp_dir().join(format!(
         "obsidian-music-mpv-{}-{}.sock",
         std::process::id(),
         SOCKET_COUNTER.fetch_add(1, Ordering::SeqCst)
-    ));
-    spawn_mpv_with_socket_path(options, socket).await
+    ))
+}
+
+pub async fn spawn_mpv(options: MpvOptions) -> Result<MpvHandle, AudioError> {
+    spawn_mpv_with_socket_path(options, unique_socket_path()).await
+}
+
+/// Spawns mpv with additional raw CLI arguments (for example `--audio-device=...`).
+pub async fn spawn_mpv_with_args(
+    options: MpvOptions,
+    extra_args: &[String],
+) -> Result<MpvHandle, AudioError> {
+    spawn_mpv_with_socket_path_and_args(options, unique_socket_path(), extra_args).await
 }
 
 pub async fn spawn_mpv_with_socket_path(
     options: MpvOptions,
     socket: std::path::PathBuf,
+) -> Result<MpvHandle, AudioError> {
+    spawn_mpv_with_socket_path_and_args(options, socket, &[]).await
+}
+
+pub async fn spawn_mpv_with_socket_path_and_args(
+    options: MpvOptions,
+    socket: std::path::PathBuf,
+    extra_args: &[String],
 ) -> Result<MpvHandle, AudioError> {
     let binary = options.binary.clone();
 
@@ -159,6 +218,9 @@ pub async fn spawn_mpv_with_socket_path(
         .arg(format!("--input-ipc-server={}", socket.display()));
     if let Some(ao) = &options.audio_output {
         cmd.arg(format!("--ao={}", ao));
+    }
+    for arg in extra_args {
+        cmd.arg(arg);
     }
     cmd.stdin(Stdio::null())
         .stdout(Stdio::null())
@@ -238,8 +300,19 @@ pub async fn spawn_mpv_with_socket_path(
                             json!({"command": ["loadfile", p.to_string_lossy().to_string(), "replace"], "request_id": req_counter})
                         }
                         MpvCommand::TogglePause => json!({"command": ["cycle", "pause"]}),
+                        MpvCommand::SetPause(paused) => json!({"command": ["set_property", "pause", paused]}),
                         MpvCommand::SeekBy(s) => json!({"command": ["seek", s, "relative"]}),
+                        MpvCommand::SeekAbsolute(s) => json!({"command": ["seek", s, "absolute"]}),
+                        MpvCommand::PlayIndex(idx) => json!({"command": ["playlist-play-index", idx]}),
                         MpvCommand::SetVolume(v) => json!({"command": ["set_property", "volume", clamp_volume(v)]}),
+                        MpvCommand::SetSpeed(speed) => json!({"command": ["set_property", "speed", speed]}),
+                        MpvCommand::SetAudioFilters(filters) => {
+                            json!({"command": ["set_property", "af", filters.unwrap_or_default()]})
+                        }
+                        MpvCommand::SetHttpHeaders(fields) => {
+                            json!({"command": ["set_property", "http-header-fields", fields]})
+                        }
+                        MpvCommand::Stop => json!({"command": ["stop"]}),
                         MpvCommand::Quit => {
                             json!({"command": ["quit"]})
                         }
@@ -305,6 +378,14 @@ mod tests {
             Some(AudioEvent::EndOfFile {
                 error: Some("unrecognized file format".into())
             })
+        );
+    }
+
+    #[test]
+    fn parses_stop_as_stopped_not_eof() {
+        assert_eq!(
+            parse_event_line(r#"{"event":"end-file","reason":"stop"}"#),
+            Some(AudioEvent::Stopped)
         );
     }
 

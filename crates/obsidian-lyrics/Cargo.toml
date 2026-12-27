@@ -1,0 +1,26 @@
+[package]
+name = "obsidian-lyrics"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+async-trait.workspace = true
+base64.workspace = true
+obsidian-core.workspace = true
+obsidian-library.workspace = true
+percent-encoding.workspace = true
+regex.workspace = true
+reqwest.workspace = true
+roxmltree.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha1.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+unicode-normalization.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

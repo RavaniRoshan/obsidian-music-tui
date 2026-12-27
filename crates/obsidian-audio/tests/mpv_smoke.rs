@@ -258,3 +258,147 @@ async fn socket_file_removed_on_abnormal_mpv_exit() {
         "socket file should be removed after abnormal mpv exit"
     );
 }
+
+#[tokio::test]
+async fn dsp_filter_chain_is_accepted_by_mpv() {
+    if !mpv_available() {
+        eprintln!("skipping: mpv not installed");
+        return;
+    }
+    use obsidian_audio::{apply_audio_settings, filters_for_settings};
+    use obsidian_core::Settings;
+    let mut settings = Settings::default();
+    settings.set_bool("bit_perfect_mode", false).unwrap();
+    settings.set_bool("master_enabled", true).unwrap();
+    settings.set_band_gain(0, 5.5).unwrap();
+    settings.set_band_gain(8, -2.0).unwrap();
+    settings.set_bool("audio_8d_enabled", true).unwrap();
+    settings.set_bool("audio_reverb_enabled", true).unwrap();
+    settings.set_bool("crossfeed_enabled", true).unwrap();
+    settings.set_str("surround_mode", "Wide").unwrap();
+    settings.set_bool("harmonic_exciter_enabled", true).unwrap();
+    settings.set_bool("hdr_dynamics_enabled", true).unwrap();
+    settings.set_bool("analog_bass_enabled", true).unwrap();
+    let chain = filters_for_settings(&settings).expect("filters");
+
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("tone.wav");
+    write_wav(&wav, 0.3);
+
+    // mpv validates --af at startup and exits non-zero for invalid filters.
+    let status = std::process::Command::new("mpv")
+        .args(["--no-config", "--no-video", "--ao=null", "--no-terminal"])
+        .arg(format!("--af={chain}"))
+        .arg(&wav)
+        .status()
+        .unwrap();
+    assert!(status.success(), "mpv rejected filter chain: {chain}");
+
+    // Applying the same chain over IPC must not break playback.
+    let mut handle = spawn_mpv(MpvOptions {
+        audio_output: Some("null".into()),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    let (filters, volume) = apply_audio_settings(&handle, &settings, 42);
+    assert_eq!(filters, Some(chain.clone()));
+    assert_eq!(volume, 42);
+    handle.load(&wav);
+    let mut got_eof = false;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while tokio::time::Instant::now() < deadline && !got_eof {
+        match tokio::time::timeout(Duration::from_secs(2), handle.events.recv()).await {
+            Ok(Some(AudioEvent::EndOfFile { error })) => {
+                assert!(error.is_none(), "playback error: {error:?}");
+                got_eof = true;
+            }
+            Ok(Some(_)) => {}
+            _ => break,
+        }
+    }
+    assert!(got_eof, "never reached end of file with DSP chain");
+    handle.quit();
+}
+
+#[tokio::test]
+async fn dual_player_crossfades_and_swaps_instances() {
+    if !mpv_available() {
+        eprintln!("skipping: mpv not installed");
+        return;
+    }
+    use obsidian_audio::{DualPlayer, MpvOptions};
+    let dir = tempfile::tempdir().unwrap();
+    let first = dir.path().join("first.wav");
+    let second = dir.path().join("second.wav");
+    write_wav(&first, 2.0);
+    write_wav(&second, 2.0);
+    let options = MpvOptions {
+        audio_output: Some("null".into()),
+        ..Default::default()
+    };
+    let mut dual = DualPlayer::spawn(options).await.unwrap();
+    dual.active_volume = 80;
+    dual.active.load(&first);
+    dual.preload(&second);
+    tokio::time::sleep(Duration::from_millis(150)).await;
+    dual.crossfade(200, true, 70).await.unwrap();
+    // The preloaded standby became active; it must advance beyond position 0.
+    let mut advanced = false;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while tokio::time::Instant::now() < deadline && !advanced {
+        match tokio::time::timeout(Duration::from_secs(2), dual.active.events.recv()).await {
+            Ok(Some(AudioEvent::Position(p))) if p > Duration::ZERO => advanced = true,
+            Ok(Some(_)) => {}
+            _ => break,
+        }
+    }
+    assert!(advanced, "standby did not start playing after crossfade");
+    dual.quit();
+}
+
+#[tokio::test]
+async fn playlist_play_index_restarts_after_eof_in_idle_mode() {
+    if !mpv_available() {
+        eprintln!("skipping: mpv not installed");
+        return;
+    }
+    let dir = tempfile::tempdir().unwrap();
+    let wav = dir.path().join("tone.wav");
+    write_wav(&wav, 0.3);
+    let mut handle = spawn_mpv(MpvOptions {
+        audio_output: Some("null".into()),
+        ..Default::default()
+    })
+    .await
+    .unwrap();
+    handle.load(&wav);
+    // wait for first EOF
+    let mut saw_eof = false;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while tokio::time::Instant::now() < deadline && !saw_eof {
+        match tokio::time::timeout(Duration::from_secs(2), handle.events.recv()).await {
+            Ok(Some(AudioEvent::EndOfFile { error: None })) => saw_eof = true,
+            Ok(Some(_)) => {}
+            _ => break,
+        }
+    }
+    assert!(saw_eof, "first playback never reached EOF");
+    // Restart the same queue entry; mpv is idle at EOF and must play again.
+    handle.play_index(0);
+    handle.set_pause(false);
+    let mut saw_second_eof = false;
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(10);
+    while tokio::time::Instant::now() < deadline && !saw_second_eof {
+        match tokio::time::timeout(Duration::from_secs(2), handle.events.recv()).await {
+            Ok(Some(AudioEvent::EndOfFile { error: None })) => saw_second_eof = true,
+            Ok(Some(_)) => {}
+            _ => break,
+        }
+    }
+    assert!(
+        saw_second_eof,
+        "playlist-play-index did not replay after EOF"
+    );
+    handle.quit();
+}

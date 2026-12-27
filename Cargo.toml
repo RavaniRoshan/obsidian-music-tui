@@ -1,21 +1,53 @@
 [workspace]
 resolver = "2"
-members = ["crates/obsidian-core", "crates/obsidian-audio", "crates/obsidian-tui", "crates/obsidian-cli"]
+members = [
+  "crates/obsidian-core",
+  "crates/obsidian-library",
+  "crates/obsidian-sources",
+  "crates/obsidian-audio",
+  "crates/obsidian-lyrics",
+  "crates/obsidian-downloads",
+  "crates/obsidian-imports",
+  "crates/obsidian-tui",
+  "crates/obsidian-cli",
+]
 
 [workspace.package]
 edition = "2021"
-version = "0.1.0"
+version = "1.0.0"
+license = "GPL-3.0-only"
+repository = "https://github.com/RavaniRoshan/obsidian-music-tui"
 
 [workspace.dependencies]
 anyhow = "1"
+async-trait = "0.1"
+base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
 crossterm = { version = "0.28", features = ["event-stream"] }
 futures-util = "0.3"
-obsidian-audio = { path = "crates/obsidian-audio" }
-obsidian-core = { path = "crates/obsidian-core" }
-obsidian-tui = { path = "crates/obsidian-tui" }
+lofty = "0.26"
+mpris-server = { version = "0.11", features = ["tokio"] }
+percent-encoding = "2"
 ratatui = "0.29"
+regex = "1"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+roxmltree = "0.21"
+rusqlite = { version = "0.43", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+sha1 = "0.10"
 tempfile = "3"
 thiserror = "2"
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "net", "io-util", "time", "sync", "signal"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "process", "net", "io-util", "time", "sync", "signal", "fs"] }
+unicode-normalization = "0.1"
+url = "2"
+walkdir = "2"
+
+obsidian-audio = { path = "crates/obsidian-audio" }
+obsidian-core = { path = "crates/obsidian-core" }
+obsidian-downloads = { path = "crates/obsidian-downloads" }
+obsidian-imports = { path = "crates/obsidian-imports" }
+obsidian-library = { path = "crates/obsidian-library" }
+obsidian-lyrics = { path = "crates/obsidian-lyrics" }
+obsidian-sources = { path = "crates/obsidian-sources" }
+obsidian-tui = { path = "crates/obsidian-tui" }

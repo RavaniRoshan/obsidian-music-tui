@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Obsidian Music
+GenericName=Music Player
+Comment=Keyboard-driven terminal music player powered by mpv
+Exec=obsidian-music-tui
+Terminal=true
+Categories=AudioVideo;Audio;Player;
+Keywords=music;player;mpv;tui;terminal;lyrics;
+StartupNotify=false

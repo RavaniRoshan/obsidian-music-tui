@@ -180,6 +180,30 @@ async fn quit_emits_exited_event() {
     assert!(exited);
 }
 
+fn find_mpv_pid(socket_path: &Path) -> Option<u32> {
+    let needle = format!("--input-ipc-server={}", socket_path.display());
+    for entry in std::fs::read_dir("/proc").ok()? {
+        let Ok(entry) = entry else { continue };
+        let Some(pid) = entry
+            .file_name()
+            .to_str()
+            .and_then(|s| s.parse::<u32>().ok())
+        else {
+            continue;
+        };
+        let Ok(cmdline) = std::fs::read(entry.path().join("cmdline")) else {
+            continue;
+        };
+        if cmdline
+            .split(|&b| b == 0)
+            .any(|arg| arg == needle.as_bytes())
+        {
+            return Some(pid);
+        }
+    }
+    None
+}
+
 #[tokio::test]
 async fn socket_file_removed_on_abnormal_mpv_exit() {
     // When mpv exits without being sent the quit command (crash / external kill),
@@ -201,26 +225,34 @@ async fn socket_file_removed_on_abnormal_mpv_exit() {
     .await
     .unwrap();
 
-    // Kill mpv externally without sending MpvCommand::Quit
-    // Drive it to exit by loading a non-audio file so it emits Exited on its own.
-    let txt = dir.path().join("not-audio.txt");
-    std::fs::write(&txt, b"x").unwrap();
-    handle.load(&txt);
+    // Kill mpv externally without sending MpvCommand::Quit.
+    let pid = find_mpv_pid(&socket_path).expect("mpv process for test socket not found");
+    let kill = std::process::Command::new("kill")
+        .arg("-KILL")
+        .arg(pid.to_string())
+        .status()
+        .expect("failed to run kill");
+    assert!(kill.success(), "failed to kill mpv process {pid}");
 
     // Wait for Exited event
-    let _ = tokio::time::timeout(Duration::from_secs(5), async {
+    let exited = tokio::time::timeout(Duration::from_secs(5), async {
         loop {
             match handle.events.recv().await {
-                Some(AudioEvent::Exited) => break,
+                Some(AudioEvent::Exited) => break true,
                 Some(_) => continue,
-                None => break,
+                None => break false,
             }
         }
     })
-    .await;
+    .await
+    .unwrap_or(false);
+    assert!(exited, "never received Exited after killing mpv");
 
-    // Give the actor a moment to clean up
-    tokio::time::sleep(Duration::from_millis(200)).await;
+    // Wait for the actor to remove the socket file.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    while socket_path.exists() && tokio::time::Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert!(
         !socket_path.exists(),
         "socket file should be removed after abnormal mpv exit"
